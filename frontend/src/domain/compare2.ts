@@ -13,8 +13,8 @@ const SEMVER_RE = /^\d+\.\d+\.\d+(-\w+)?$/
 
 function parseDelta(value: string): number | null {
   const trimmed = value.trim()
-  // 匹配 +123KB, -45KB, +1.2MB 等格式
-  const match = trimmed.match(/^([+-]?)([\d.]+)\s*(kb|mb|KB|MB)?$/)
+  // 匹配 +123KB, -45KB, +1.2MB, -45123B 等格式（B 为字节，折算成 KB）
+  const match = trimmed.match(/^([+-]?)([\d.]+)\s*(mb|kb|b)?$/i)
   if (!match) {
     const num = Number(trimmed)
     return isNaN(num) ? null : num
@@ -22,7 +22,8 @@ function parseDelta(value: string): number | null {
   const sign = match[1] === '-' ? -1 : 1
   const val = parseFloat(match[2])
   const unit = (match[3] || '').toLowerCase()
-  return sign * val * (unit === 'mb' ? 1024 : 1)
+  const factor = unit === 'mb' ? 1024 : unit === 'b' ? 1 / 1024 : 1
+  return sign * val * factor
 }
 
 export function validate(values: Record<string, string>): string[] {
@@ -42,7 +43,7 @@ export function validate(values: Record<string, string>): string[] {
     errors.push('基准版本与对比版本不能相同')
   }
   if (values['体积差异']?.trim() && parseDelta(values['体积差异'].trim()) === null) {
-    errors.push('体积差异格式错误，支持 +123KB 或 -45KB')
+    errors.push('体积差异格式错误，支持 +123KB、-45KB 或 -45123B')
   }
   if (values['登记编号']?.trim() && !/^COMP-\d{4}$/.test(values['登记编号'].trim())) {
     errors.push('登记编号格式需为 COMP-XXXX')
@@ -52,6 +53,17 @@ export function validate(values: Record<string, string>): string[] {
 
 export function actionTarget(action: string): string | undefined {
   return ACTION_RULES[action]
+}
+
+// 动作前置校验：实际传输对照生成的对比单若标记了缺项，不能确认节省量
+export function actionGuard(action: string, row: EntryRow): string | null {
+  if (action === '生成对比') {
+    const missing = String(row['缺项'] ?? '').trim()
+    if (missing) {
+      return `该对比单存在缺项（${missing}），不能确认节省量`
+    }
+  }
+  return null
 }
 
 export function domainSnapshot(rows: EntryRow[]) {

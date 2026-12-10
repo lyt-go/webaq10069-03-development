@@ -1,7 +1,9 @@
 import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
+import { getSession as getTransferSession } from '@/data/transfer-lab'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import { sessionMissingItems, sessionPairState, shortHash } from '@/domain/transfer'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -58,6 +60,11 @@ export function runAction(key: string, id: number, action: string): ActionResult
   const index = rows.findIndex((row) => Number(row.id) === id)
   if (index < 0) {
     return { ok: false, message: `没有找到编号为 ${id} 的${meta.entity}` }
+  }
+  const guard = (domainFor(key) as { actionGuard?: (action: string, row: EntryRow) => string | null }).actionGuard
+  const blocked = guard?.(action, rows[index])
+  if (blocked) {
+    return { ok: false, message: blocked }
   }
   const hold = meta.hold
   if (hold && action === hold.action) {
@@ -381,4 +388,109 @@ export function getModuleDirectoryTree(): { modules: string[]; imports: { src: s
     tgt: String(r['目标模块'] ?? ''),
   }))
   return { modules, imports }
+}
+
+// ===== 实际传输对照的确认 =====
+// 版本对比页对压缩实验页发起的传输对照做确认。
+// 确认单按实验编号绑定该实验自己收到的两笔实测：
+// 别的实验（哪怕同路径、同内容、同字节数）的结果不能办结这张确认单。
+
+const COMPARE_MODULE = 'compare2'
+
+export function transferRecordFor(sessionId: string): EntryRow | undefined {
+  return listRows(COMPARE_MODULE).find((row) => String(row['对照实验号'] ?? '') === sessionId)
+}
+
+function nextCompareCode(rows: EntryRow[]): string {
+  const max = rows.reduce((acc, row) => {
+    const match = String(row['登记编号'] ?? '').match(/^COMP-(\d{4})$/)
+    return match ? Math.max(acc, Number(match[1])) : acc
+  }, 0)
+  return `COMP-${String(max + 1).padStart(4, '0')}`
+}
+
+// 发起确认 / 重提确认：只读取该实验已收到的实测，不会为确认再发任何下载
+export function confirmTransferComparison(sessionId: string): ActionResult {
+  const session = getTransferSession(sessionId)
+  if (!session) {
+    return { ok: false, message: `没有找到实验 ${sessionId} 的实测记录` }
+  }
+  const rows = listRows(COMPARE_MODULE)
+  const existing = rows.find((row) => String(row['对照实验号'] ?? '') === sessionId)
+  if (existing && existing.status === '已确认') {
+    return { ok: true, message: `对照 ${sessionId} 已确认（${existing['登记编号']}），沿用原实测值复核，无需重新下载` }
+  }
+
+  const save = (patch: Record<string, string | number | boolean>, status: string, abnormal: boolean): void => {
+    if (existing) {
+      saveRows(
+        COMPARE_MODULE,
+        rows.map((row) =>
+          row.id === existing.id
+            ? { ...row, ...patch, status, pending: status !== '已确认', abnormal }
+            : row,
+        ),
+      )
+      return
+    }
+    const id = Math.max(0, ...rows.map((row) => Number(row.id) || 0)) + 1
+    const row: EntryRow = {
+      id,
+      基准版本: '1.0.0-identity',
+      对比版本: '1.0.0-gzip',
+      体积差异: '',
+      登记编号: nextCompareCode(rows),
+      负责人: '经办人',
+      生效版本: '',
+      附注: '',
+      对照实验号: sessionId,
+      对照路径: session.path,
+      ...patch,
+      status,
+      pending: status !== '已确认',
+      abnormal,
+    }
+    saveRows(COMPARE_MODULE, [...rows, row])
+  }
+
+  // 原响应没收齐：原单标记缺项，不能确认节省量
+  const missing = sessionMissingItems(session)
+  if (missing.length) {
+    const note = `缺项：${missing.join('、')}`
+    save({ 缺项: note, 附注: `对照 ${session.path}；${note}，不能确认节省量` }, '待确认', false)
+    return { ok: false, message: `${note}，原单已标记缺项，不能确认节省量` }
+  }
+
+  const identity = session.legs.identity!
+  const gzip = session.legs.gzip!
+  // 路径同名而实际内容不同的两笔响应，不能用于同一次确认
+  if (sessionPairState(session) !== 'matched') {
+    const note = '两次响应路径同名但实际内容不同，不能用于同一次确认'
+    save({ 缺项: note, 附注: `对照 ${session.path}；${note}` }, '待确认', true)
+    return { ok: false, message: note }
+  }
+
+  // 两个解码后体积相同，实际节省来自响应体积相差的字节
+  const saved = identity.responseBytes - gzip.responseBytes
+  save(
+    {
+      体积差异: `-${saved}B`,
+      附注: `对照 ${session.path}，内容指纹 ${shortHash(identity.contentHash)}，两笔实测同一发布内容`,
+      内容指纹: identity.contentHash,
+      未压缩编码: identity.encoding,
+      未压缩响应字节: identity.responseBytes,
+      未压缩解码字节: identity.decodedBytes,
+      压缩编码: gzip.encoding,
+      压缩响应字节: gzip.responseBytes,
+      压缩解码字节: gzip.decodedBytes,
+      节省字节: saved,
+      缺项: '',
+    },
+    '已确认',
+    false,
+  )
+  return {
+    ok: true,
+    message: `对照 ${sessionId} 已确认：实际节省 ${saved}B（响应体积 ${identity.responseBytes}B → ${gzip.responseBytes}B）`,
+  }
 }

@@ -33,6 +33,9 @@
       </ul>
     </details>
 
+    <TransferLabPanel v-if="meta.key === 'brotli'" />
+    <CompareTransferPanel v-if="meta.key === 'compare2'" @changed="reload" />
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -128,6 +131,8 @@ import {
 import { domainFor } from '@/domain'
 import { listRows } from '@/data/local-store'
 import type { EntryRow } from '@/data/types'
+import CompareTransferPanel from '@/views/CompareTransferPanel.vue'
+import TransferLabPanel from '@/views/TransferLabPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)

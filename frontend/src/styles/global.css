@@ -266,3 +266,29 @@ h2 {
 .health-bad { color: #ef4444; }
 /* 批量操作按钮 */
 .page-actions .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* 实际传输对照面板 */
+.transfer-lab { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+.transfer-lab h3 { margin: 0 0 6px; font-size: 15px; }
+.panel-desc { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+.lab-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 10px; }
+.lab-field { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.lab-field span { color: var(--muted); }
+.lab-field input, .lab-field select { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit; min-width: 300px; }
+.lab-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.lab-message { font-size: 13px; margin: 6px 0; }
+.transfer-session { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+.session-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 10px; background: #f6f8fa; font-size: 13px; }
+.session-path { color: var(--muted); font-family: monospace; }
+.session-time { color: var(--muted); font-size: 12px; }
+.pair-badge { border-radius: 999px; padding: 2px 10px; font-size: 12px; background: #eef2f7; }
+.pair-badge[data-state="matched"] { color: #1a7f37; background: #dafbe1; }
+.pair-badge[data-state="mismatch"] { color: #b42318; background: #fee4e2; }
+.pair-badge[data-state="pending"] { color: #9a6700; background: #fff8c5; }
+.leg-table { width: 100%; border-collapse: collapse; }
+.leg-table th, .leg-table td { border-top: 1px solid var(--border); padding: 6px 10px; font-size: 13px; text-align: left; }
+.leg-table th { color: var(--muted); font-weight: 600; }
+.empty-hint { color: var(--muted); font-size: 13px; }
+.bound-record { border-top: 1px dashed var(--border); margin-top: 8px; padding-top: 8px; font-size: 13px; }
+.review-list { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; }
+.review-list dt { color: var(--muted); }
+.review-list dd { margin: 0; }
